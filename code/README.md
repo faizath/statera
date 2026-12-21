@@ -1,8 +1,10 @@
-# Solution README — Are the Campaigns Working? (HackerRank Orchestrate · December 2026)
+# Statera — Are the Campaigns Working? (HackerRank Orchestrate · December 2026)
+
+**Statera** is a campaign evaluation and budget-allocation agent built for the **Are the Campaigns Working?** challenge (HackerRank Orchestrate · December 2026).
 
 ## Architecture Overview
 
-This solution implements a **4-layer hybrid bounded AI agent wrapped in deterministic Python guardrails** (`campaign_agent/`):
+Statera implements a **4-layer hybrid bounded AI agent wrapped in deterministic Python guardrails** (`campaign_agent/`):
 
 1. **Layer 1 — Deterministic Policy Compiler & Cutoff Gate (`policy_compiler.py`, `dossier.py`)**:
    - Dynamically compiles all 30 `dataset/campaign_briefs/*.md` files, validates all 8 SQLite schemas, verifies all 88 unique local media paths (splitting `\n`-delimited carousel paths), and fails loudly on unseen objectives (`cost_per_outcome`, `net_value`, `max_confirmed_outcomes`) or secondary operators (`<=`, `>=`).
