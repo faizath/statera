@@ -45,10 +45,23 @@ from evaluation.adversarial_suite import run_deterministic_adversarial_suite
 from validate import validate_output_csv
 
 
-DATASET_DIR = resolve_dataset_dir()
+def _try_resolve_dataset_dir() -> Path | None:
+    try:
+        return resolve_dataset_dir()
+    except FileNotFoundError:
+        return None
 
 
+DATASET_DIR = _try_resolve_dataset_dir()
+requires_dataset = pytest.mark.skipif(
+    DATASET_DIR is None,
+    reason="External dataset/ not found; set STATERA_DATASET_DIR to run dataset integration tests.",
+)
+
+
+@requires_dataset
 def test_startup_policy_compiler_passes_real_dataset():
+    assert DATASET_DIR is not None
     reqs = load_marketing_requests(DATASET_DIR / "marketing_requests.csv")
     assert len(reqs) == 500
     briefs = compile_and_verify_dataset(DATASET_DIR, requests=reqs, verify_media_files=True)
@@ -87,7 +100,9 @@ def test_policy_compiler_fails_loudly_on_unseen_operator(tmp_path: Path):
         load_marketing_requests(bad_csv)
 
 
+@requires_dataset
 def test_split_media_paths_and_real_carousel_video_decoding():
+    assert DATASET_DIR is not None
     assert split_media_paths("a.jpg\nb.jpg\n\nc.jpg ") == ["a.jpg", "b.jpg", "c.jpg"]
     reqs = load_marketing_requests(DATASET_DIR / "sample_marketing_requests.csv")
     briefs = compile_and_verify_dataset(DATASET_DIR, requests=reqs, verify_media_files=True)
@@ -123,7 +138,9 @@ def test_exact_rational_secondary_boundaries():
     assert _exact_limit_check(1, 3, SecondaryOperator.LTE, Decimal("33.34")) is True
 
 
+@requires_dataset
 def test_real_dataset_temporal_cutoff_and_future_limits():
+    assert DATASET_DIR is not None
     reqs = load_marketing_requests(DATASET_DIR / "marketing_requests.csv")
     req_map = {r.case_id: r for r in reqs}
     briefs = compile_and_verify_dataset(DATASET_DIR, requests=reqs, verify_media_files=False)
@@ -162,7 +179,9 @@ def test_real_dataset_temporal_cutoff_and_future_limits():
     store.close_thread_connections()
 
 
+@requires_dataset
 def test_37_sample_deterministic_exact_baseline():
+    assert DATASET_DIR is not None
     reqs = load_marketing_requests(DATASET_DIR / "sample_marketing_requests.csv")
     briefs = compile_and_verify_dataset(DATASET_DIR, requests=reqs, verify_media_files=False)
     store = DatasetStore(DATASET_DIR, briefs)
@@ -199,7 +218,9 @@ def test_multi_slot_test_feasibility_day0_calendar():
     assert out[2]["estimated_cost_usd"] == 46.0 and out[2]["result_date"] == "2026-12-14" and out[2]["fits_deadline"] is False
 
 
+@requires_dataset
 def test_verifier_catches_fits_deadline_when_no_deadline_and_budget_violation():
+    assert DATASET_DIR is not None
     reqs = load_marketing_requests(DATASET_DIR / "sample_marketing_requests.csv")
     req0 = reqs[0]  # case_01
     briefs = compile_and_verify_dataset(DATASET_DIR, requests=reqs, verify_media_files=False)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Official CLI entry point for Are the Campaigns Working? (works from repo root or extracted code.zip)."""
+"""Official CLI entry point for Statera (Are the Campaigns Working?)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Configuration loading and path resolution (works from repo root or extracted code.zip)."""
+"""Configuration loading and path resolution."""
 
 from __future__ import annotations
 
@@ -47,25 +47,32 @@ class AgentConfig:
 
 
 def resolve_dataset_dir(explicit: str | Path | None = None) -> Path:
-    """Locate dataset directory reliably from repo root or extracted code.zip."""
+    """Locate dataset directory from explicit path, STATERA_DATASET_DIR, or standard local paths."""
     if explicit is not None:
         p = Path(explicit).expanduser().resolve()
         if not p.is_dir():
             raise FileNotFoundError(f"Dataset directory does not exist: {p}")
         return p
 
+    env_override = os.environ.get("STATERA_DATASET_DIR") or os.environ.get("DATASET_DIR")
+    if env_override:
+        p = Path(env_override).expanduser().resolve()
+        if not p.is_dir():
+            raise FileNotFoundError(f"Dataset directory from environment does not exist: {p}")
+        return p
+
     candidates = [
         Path.cwd() / "dataset",
-        CODE_ROOT.parent / "dataset",
         CODE_ROOT / "dataset",
+        CODE_ROOT.parent / "dataset",
     ]
     for cand in candidates:
         if cand.is_dir() and (cand / "marketing_requests.csv").is_file():
             return cand.resolve()
 
     raise FileNotFoundError(
-        "Could not locate dataset/ directory (checked ./dataset, ../dataset, code/dataset). "
-        "Pass --dataset /path/to/dataset explicitly."
+        "Could not locate dataset/ directory (checked ./dataset, ../dataset). "
+        "Set STATERA_DATASET_DIR or pass --dataset /path/to/dataset explicitly."
     )
 
 
