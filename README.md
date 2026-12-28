@@ -1,84 +1,115 @@
-# Statera — Are the Campaigns Working? (HackerRank Orchestrate · December 2026)
+<div align="center">
 
-**Statera** is a campaign evaluation and budget-allocation agent built for the **Are the Campaigns Working?** challenge (HackerRank Orchestrate · December 2026).
+<img src="assets/logo.png" alt="Statera logo" width="100%">
 
-## Architecture Overview
+# ⚖️ Statera
 
-Statera implements a **4-layer hybrid bounded AI agent wrapped in deterministic Python guardrails** (`campaign_agent/`):
+**Bounded AI agent for exact campaign budgeting**
 
-1. **Layer 1 — Deterministic Policy Compiler & Cutoff Gate (`policy_compiler.py`, `dossier.py`)**:
-   - Dynamically compiles all 30 `dataset/campaign_briefs/*.md` files, validates all 8 SQLite schemas, verifies all 88 unique local media paths (splitting `\n`-delimited carousel paths), and fails loudly on unseen objectives (`cost_per_outcome`, `net_value`, `max_confirmed_outcomes`) or secondary operators (`<=`, `>=`).
-   - Enforces `NOW = request.as_of` inside every SQL query (`reported_on <= ?`, `delivery_date <= ?`), supersedes multi-snapshot revisions by selecting max `reported_on <= as_of`, and partitions `ad_limits` by visibility (`reported_on <= as_of`) and applicability (`effective_on <= decision_deadline`).
-2. **Layer 2 — `sha256`-Cached Multimodal Asset Inspector (`media.py`)**:
-   - Decodes `.jpg` stills, multi-image carousels, dynamic vertical crops (via `Pillow`, e.g. top-76% storefront compliance), and `.mp4` timestamp-labeled keyframes aligned to `video_segment_metrics` (via `PyAV` bundled FFmpeg).
-   - Caches VLM `CreativeManifest` JSON by content hash so the 88 unique assets are inspected once across 500 requests, failing loudly on decode errors (never degrading silently to `""`).
-3. **Layer 3 — Bounded Model-Directed Agent Loop (`orchestrator.py`, `tools.py`, `llm_client.py`)**:
-   - Extracts unstructured request/limit/A/B rules (`CaseConstraintSpec`), invokes bounded cutoff-safe tools (`inspect_creative_asset`, `inspect_peer_reference`, `evaluate_metrics_and_ab`, `solve_budget_allocation`), and synthesizes grounded `creative_recommendations_json`, `comparisons_json`, `evidence_refs_json`, and `rationale`.
-   - Uses exact `Decimal`/`Fraction` arithmetic (`calculators.py`, `optimizer.py`) for primary metrics, inclusive secondary limits, worst-case cohort adjudication, discrete whole-block bookings, and multi-slot test cost/calendar feasibility.
-4. **Layer 4 — Mandatory 10-Invariant Final Verification Pass (`verifier.py`, `validate.py`)**:
-   - Verifies eligibility, exact budget & cap conservation, metric/floor compliance, discrete blocks, null-vs-zero semantics, `<= as_of` citation admissibility, cross-case isolation, comparison/feasibility math, creative grounding, and compact JSON serialization, with up to 2 bounded retries (escalating from `fast_model` to `strong_model` on retry).
+Evaluates ad performance, creative media, and A/B tests under strict reporting cutoffs to split marketing budgets with exact arithmetic.
 
----
+[![Demo](https://img.shields.io/badge/Demo-Google_Drive-4285F4?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/1iHrh5eNJVl2oLW7PxKx5shHwMUHtk4w5/preview)
 
-## Setup
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-8_Tables-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![OpenAI API](https://img.shields.io/badge/OpenAI_API-Compatible-412991?style=for-the-badge&logo=openai&logoColor=white)
+![PyAV](https://img.shields.io/badge/PyAV-FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-Audit_Suite-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
 
-Requires Python 3.12+ and an OpenAI-compatible `/v1` API key.
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-Set credentials via environment variables or a local `.env` file (never commit or archive `.env`):
-
-```bash
-export LLM_BASE_URL="<your-openai-compatible-v1-url>"
-export LLM_API_KEY="<your-api-key>"
-export LLM_MODEL="grok-4-7"          # optional overrides: LLM_FAST_MODEL, LLM_STRONG_MODEL, LLM_VISION_MODEL
-```
+</div>
 
 ---
 
-## Reproducing `output.csv` and Evaluator Results
+## 🎬 Demo
 
-Run from the repository root against an external `dataset/` directory (passed via `--dataset <path>` or `STATERA_DATASET_DIR`):
-
-```bash
-# 1. Generate output.csv, per-case traces (traces/), and usage report (evaluation/usage_report.md)
-.venv/bin/python main.py --dataset /path/to/dataset --output output.csv
-
-# 2. Run strict contract validator
-.venv/bin/python validate.py --output output.csv --requests /path/to/dataset/marketing_requests.csv --dataset /path/to/dataset
-
-# 3. Run full 500-case scored evaluator (writes evaluation/evaluation.md)
-.venv/bin/python evaluation/main.py --mode scored --dataset /path/to/dataset --output output.csv --traces traces --report evaluation/evaluation.md
-```
-
-To run the offline deterministic unit tests (set `STATERA_DATASET_DIR` to include the dataset integration tests) and the development benchmark (37 worked samples + 8 synthetic adversarial fixtures):
-
-```bash
-STATERA_DATASET_DIR=/path/to/dataset .venv/bin/pytest tests -v
-.venv/bin/python evaluation/main.py --mode dev --dataset /path/to/dataset -v
-```
+<div align="center">
+  <a href="https://drive.google.com/file/d/1iHrh5eNJVl2oLW7PxKx5shHwMUHtk4w5/preview">
+    <img src="assets/statera.webp" alt="Statera demo" width="100%">
+  </a>
+  <br>
+  <sub>▶ Click to watch the full demo on Google Drive</sub>
+</div>
 
 ---
 
-## How the Solution Uses A/B Comparisons and Peer Benchmarks
+## 🔍 What is Statera?
 
-- **Completed A/B Tests (`status: "analyzed"`)**: Retrieved strictly with `reported_on <= as_of`. The agent reads `assignment_method`, `changed_element`, and `held_fixed` alongside exact per-arm spend, outcomes, and secondary rates. Multi-delivery arms are pooled **only** when randomized/disjoint roster integrity holds; audience-expansion or post-assignment pacing contamination blocks pooling. Single-element creative credit is granted **only** when exactly one element varied (confounded multi-element changes are explicitly compared at full-ad level only).
-- **Proposed Follow-Up Tests (`status: "proposed"`)**: Specifies a single isolated change, held-fixed controls, and a decision rule referencing both the primary objective and secondary limit. When test prices or schedules appear in `question` or active `ad_limits.reason`, deterministic calculators compute `estimated_cost_usd`, `available_for_test_usd` (`== unallocated_budget_usd`), `fits_budget`, sample-pool sufficiency, day-0 delivery+review dates, and `fits_deadline` (emitted only when a test result deadline is specified).
-- **Peer References**: Inspected via `inspect_peer_reference` to check goal (`measurement_definition`), market/audience, and window comparability. Peer ads never receive client spend and only serve as numeric benchmarks when comparable, while still informing creative test ideas with grounded asset citations.
+**Statera** is a campaign evaluation and budget-allocation agent that decides which ads to fund,
+which markets and placements to run them in, and how much remaining budget to leave unallocated
+across multi-variant marketing campaigns. Point `main.py` at a dataset of campaign briefs, SQLite
+performance tables, and local image or video creatives, and it writes one audited plan per request
+with exact USD allocations, decision metrics, creative recommendations, A/B comparisons, source
+citations, and a rationale.
+
+Underneath, Statera separates judgment from arithmetic across four layers. A deterministic compiler
+parses all 30 campaign briefs and locks every SQLite query to `reported_on <= as_of` and
+`delivery_date <= as_of` so late snapshots and future limits cannot leak into a decision. A
+`sha256`-cached multimodal inspector decodes stills, multi-slide carousels, dynamic vertical crops,
+and timestamp-labeled video keyframes once per unique asset. A bounded tool-calling agent interprets
+unstructured request rules, A/B test designs, and peer references, hands all optimization to exact
+`Decimal`/`Fraction` calculators, and checks every plan against a mandatory 10-invariant verifier
+before release.
+
+### 🎯 Built for
+
+**[HackerRank Orchestrate — December 2026](https://www.hackerrank.com/contests/hackerrank-orchestrate-december26/challenges/are-the-campaigns-working/leaderboard)** is a global 24-hour individual AI-agent hackathon organized by HackerRank as part of its monthly Orchestrate series. Participants independently design, build, and submit an AI agent and evaluator for a real-world engineering brief — in the December 2026 edition, **Are the Campaigns Working?** — followed by a 30-minute voice-based AI interview, with submissions evaluated across four weighted signals: **Code ZIP (30%)**, **Output CSV (30%)**, **AI Interview (30%)**, and **AI Chat Transcript (10%)**.
+
+Statera was built for this hackathon under the *Are the Campaigns Working?* challenge — combining cutoff-locked SQLite retrieval, `sha256`-cached multimodal creative inspection, exact rational optimization, and an independent 500-case evaluator to turn 30 client briefs and 500 marketing requests into auditable budget plans.
 
 ---
 
-## How the Evaluator Reviews Decisions
+## 🏆 Achievement
 
-`evaluation/main.py --mode scored` independently audits every one of the 500 scored requests across **Evidence** (brief loaded, admissible `<= as_of` records and citations, required visual/peer tools invoked), **Reasoning** (independent exact recomputation of primary/secondary metrics, A/B arm math, creative reference grounding, and test feasibility arithmetic), and **Decision** (eligibility, scope/ad caps, exact budget conservation, secondary limit compliance, and objective alignment), writing one verdict (`PASS`, `PASS_WITH_WARNINGS`, or `FAIL`) per `case_id` to `evaluation/evaluation.md`.
+### 🥈 Silver Medalist (#18 / 4,459 · Top 1%) — [HackerRank Orchestrate December 2026](https://www.hackerrank.com/contests/hackerrank-orchestrate-december26/challenges/are-the-campaigns-working/leaderboard)
+
+Placed **#18 out of 4,459 participants** (Silver Medalist, Top 1%) in the December 2026 edition with an official score of **82.9 / 100** across all four signals — Code ZIP (`25.2 / 30`), Output CSV (`24.8 / 30`), AI Interview (`23.7 / 30`), and Chat Transcript (`9.2 / 10`) — backed by `500 / 500` scored audit passes, `0` contract validator errors, and `100.0%` exact allocation match on the 37 worked sample cases.
+
+<div align="center">
+  <img src="assets/orchestrate-dec26.png" alt="Statera at HackerRank Orchestrate December 2026" width="600">
+  <p><em>HackerRank Orchestrate December 2026 verified achievement certificate — Final Rank #18 / 4,459</em></p>
+</div>
 
 ---
 
-## Model Costs and Nondeterminism
+## ❓ Problem → 💡 Solution
 
-- Exact model providers, model names, call counts, input/cached/output tokens, per-request averages, and estimated USD costs from the final 500-case run are recorded automatically in `evaluation/usage_report.md`.
-- **Deterministic Locks**: Temporal cutoff filtering, snapshot resolution, primary/secondary metric arithmetic, inclusive limit checks, budget/cap optimization, test feasibility math, and the 10-invariant verifier are 100% deterministic.
-- **Bounded Nondeterminism**: Natural-language phrasing in `rationale`, `finding`, `decision_rule`, and VLM visual descriptions uses `temperature=0.0` and `sha256` manifest caching to minimize run-to-run variance, though provider-side serving nondeterminism can still produce minor wording differences across fresh uncached runs.
+| ❓ Problem | 💡 How Statera solves it |
+|---|---|
+| **Temporal leakage from late reports and future limits** — Performance snapshots published after `as_of` or spending limits effective after `decision_deadline` silently corrupt budget decisions if queried naively. | **Cutoff-locked SQLite dossier** — `dossier.py` enforces `reported_on <= as_of` and `delivery_date <= as_of` inside every SQL query, supersedes revised snapshots to the latest admissible report, and partitions `ad_limits` into active and future windows. |
+| **Floating-point drift and ungrounded LLM math** — Asking a language model to sum budgets, check inclusive secondary-rate limits, or schedule multi-slot A/B tests leads to rounding errors and broken caps. | **Exact rational calculators and optimizer** — `calculators.py` and `optimizer.py` evaluate primary metrics, inclusive secondary limits (`<=`/`>=`), discrete whole-block bookings, and day-0 test cost/calendar feasibility in exact `Decimal` and `Fraction` arithmetic outside the model. |
+| **Creative compliance defects hidden in media assets** — Cropped storefront signs, multi-slide carousel mismatches, or late video product demos do not show up in tabular delivery metrics. | **`sha256`-cached multimodal inspector** — `media.py` decodes stills, carousels, dynamic vertical crops (`Pillow`), and timestamp-labeled video keyframes aligned to `video_segment_metrics` (`PyAV`), caching each VLM manifest by content hash so all 88 unique assets are inspected once across 500 cases. |
+| **Silent schema errors and hallucinated citations** — A single ineligible scope, mismatched budget balance, or post-cutoff citation invalidates an entire campaign plan. | **Mandatory 10-invariant final verifier** — `verifier.py` validates eligibility, exact budget and cap conservation, metric compliance, null-vs-zero semantics, citation admissibility, and rationale consistency inside `submit_campaign_plan`, escalating from fast to strong model across up to 2 bounded retries. |
+
+---
+
+## 📸 Screenshots
+
+<table>
+<tr>
+<td width="50%" align="center"><b>Offline &amp; adversarial test suite</b><br><br><img src="assets/screenshots/1.webp" alt="Terminal output running pytest tests -v showing all 10 offline unit, 37-sample baseline, and 8 synthetic adversarial tests passing in 2.05s" width="100%"></td>
+<td width="50%" align="center"><b>Online live agent run (--limit 1)</b><br><br><img src="assets/screenshots/2.webp" alt="Split view showing a live gpt-6-luna execution on case_36 ($0.0051, 11,722 tokens) passing verification alongside the generated $125 allocation plan JSON" width="100%"></td>
+</tr>
+<tr>
+<td width="50%" align="center"><b>500-case contract validation &amp; adversarial gate</b><br><br><img src="assets/screenshots/3.webp" alt="Terminal output confirming VALIDATION PASSED with 0 errors across 500 rows and 7,170 citations alongside 8 of 8 synthetic adversarial trap passes" width="100%"></td>
+<td width="50%" align="center"><b>37-sample development benchmark scorecard</b><br><br><img src="assets/screenshots/4.webp" alt="Agent results report card showing 37 of 37 worked samples with 100.0% exact allocation match ($0.00 mean L1 error) and 1.0000 comparison and creative F1" width="100%"></td>
+</tr>
+<tr>
+<td width="50%" align="center"><b>Scored 500-case audit &amp; ablation study</b><br><br><img src="assets/screenshots/5.webp" alt="Audit report card showing 500 of 500 PASS across Evidence, Reasoning, and Decision pillars alongside the 5-variant model, vision, and verifier ablation table" width="100%"></td>
+<td width="50%" align="center"><b>Token usage, cost &amp; per-case trace</b><br><br><img src="assets/screenshots/6.webp" alt="Split card pairing the $7.85 total cost and 1,027-call model breakdown across gpt-6-luna and grok-4-7 with the structured escalation trace for case_59" width="100%"></td>
+</tr>
+</table>
+
+---
+
+## 📦 Repository
+
+| Repository | Description | Tech Stack | Deployment |
+|---|---|---|---|
+| [**statera**](https://github.com/faizath/statera) | Bounded multimodal campaign evaluation and budget-allocation agent with deterministic math guardrails, strict contract validator, and 500-case evaluator. | Python · Pydantic · SQLite · PyAV · Pillow | — |
+
+---
+
+<div align="center">
+<sub>© 2026 Faiz Atharrahman</sub>
+</div>
